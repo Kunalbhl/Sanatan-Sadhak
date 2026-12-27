@@ -275,7 +275,7 @@ interface FestivalDao {
         SadhanaBadgeEntity::class
     ],
     version = 20,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun knowledgeArticleDao(): KnowledgeArticleDao
@@ -318,12 +318,11 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "sanatan_sadhak_db"
                 )
-                // No migrations are defined yet. Without this, any schema version bump
-                // crashes the app on launch for existing users. Cached data is rebuilt
-                // from Firebase/defaults. Add real Migrations before a public release
-                // to keep journals and karma logs across upgrades.
+                // Version 20 is the first public baseline. Every later schema change must add an explicit
+                // Migration here (and a schema JSON under app/schemas) so journals and karma logs survive
+                // updates. Only the pre-release development versions (1-19) may be rebuilt from scratch.
                 .addMigrations(MIGRATION_19_20)
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                .fallbackToDestructiveMigrationFrom(true, *(1..18).toList().toIntArray())
                 .build()
                 INSTANCE = instance
                 instance
