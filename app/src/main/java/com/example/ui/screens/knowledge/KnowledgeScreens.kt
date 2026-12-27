@@ -739,7 +739,7 @@ fun KnowledgeScreen(
                                     val context = androidx.compose.ui.platform.LocalContext.current
                                     androidx.compose.material3.IconButton(
                                         onClick = {
-                                            val articleUrl = "https://sanatansadhak.app/articles/${article.id}"
+                                            val articleUrl = "https://sanatan-sadhak.chaloone.com/?article=${article.id}"
                                             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                             val clip = android.content.ClipData.newPlainText("Spiritual Article", articleUrl)
                                             clipboard.setPrimaryClip(clip)
