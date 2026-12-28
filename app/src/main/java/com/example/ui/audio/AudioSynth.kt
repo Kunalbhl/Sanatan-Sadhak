@@ -23,7 +23,11 @@ object AudioSynth {
     fun supports(rawName: String) = rawName in supported
 
     /** The bell was re-synthesised (v4); a new file name makes it regenerate without rebuilding the Om. */
-    private fun fileName(rawName: String) = if (rawName == "temple_bell") "temple_bell_v4.wav" else "$rawName.wav"
+    private fun fileName(rawName: String) = when (rawName) {
+        "temple_bell" -> "temple_bell_v4.wav"
+        "om_ambient" -> "om_ambient_recorded_v1.ogg" // the real Om recording shipped with the app
+        else -> "$rawName.wav"
+    }
 
     private fun fileFor(context: Context, rawName: String) =
         File(File(context.cacheDir, "synth_audio_$VERSION"), fileName(rawName))
@@ -61,6 +65,7 @@ object AudioSynth {
         val dir = File(context.cacheDir, "synth_audio_$VERSION").apply { mkdirs() }
         val file = File(dir, fileName(rawName))
         if (file.exists() && file.length() > 1000) return file
+        if (rawName == "om_ambient" && unpackOmRecording(context, file)) return file
         val samples = when (rawName) {
             "om_ambient" -> om()
             "temple_bell" -> bell()
@@ -70,6 +75,19 @@ object AudioSynth {
         }
         writeWav(file, samples)
         return file
+    }
+
+    /**
+     * The Om is a real recording (made loop-safe: its end blends into its beginning). It ships as Base64 text in
+     * assets so that text-based code syncing can never corrupt it. If it is missing, the synthesized Om below is used.
+     */
+    private fun unpackOmRecording(context: Context, target: File): Boolean = try {
+        val text = context.assets.open("om_chanting.ogg.b64").bufferedReader().use { it.readText() }
+        val bytes = android.util.Base64.decode(text.trim(), android.util.Base64.DEFAULT)
+        if (bytes.size < 10_000) false else { target.writeBytes(bytes); true }
+    } catch (e: Throwable) {
+        android.util.Log.w("AudioSynth", "recorded Om unavailable, using synthesized: ${e.message}")
+        false
     }
 
     // ---------------------------------------------------------------------------------------------
