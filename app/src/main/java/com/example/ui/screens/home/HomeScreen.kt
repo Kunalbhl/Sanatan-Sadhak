@@ -282,6 +282,17 @@ fun HomeScreen(
             )
         }
 
+        item(key = "ritual_festival") {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { viewModel.setScreen("Ritual") }, modifier = Modifier.weight(1f)) {
+                    Text(if (isEng) "Daily Ritual" else "दैनिक साधना", fontSize = 13.sp)
+                }
+                androidx.compose.material3.OutlinedButton(onClick = { viewModel.setScreen("Festivals") }, modifier = Modifier.weight(1f)) {
+                    Text(if (isEng) "Festivals" else "त्योहार", fontSize = 13.sp)
+                }
+            }
+        }
+
         // 3. QUICK ACTIONS (Placed above Daily Shloka per Canonical UX Spec)
         item(key = "quick_actions") {
             HomeQuickActionsSection(

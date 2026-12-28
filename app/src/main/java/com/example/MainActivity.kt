@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.example.ui.audio.SadhakAudioManager.init(this)
+        com.example.data.ConnectivityMonitor.start(this)
         com.example.data.GeminiService.appContext = applicationContext
         enableEdgeToEdge()
 
@@ -243,6 +244,8 @@ class MainActivity : ComponentActivity() {
                                 "InstagramUpdates" -> InstagramUpdatesScreen(viewModel = viewModel, onBack = { if (!viewModel.navigateBack()) viewModel.setScreen("Home") })
                                 "Chat" -> ChatScreen(viewModel = viewModel)
                                 "Calendar" -> CalendarScreen(viewModel = viewModel, onBack = { if (!viewModel.navigateBack()) viewModel.setScreen("Home") }, isEng = isEng)
+                                "Ritual" -> com.example.ui.screens.ritual.DailyRitualScreen(viewModel = viewModel, onBack = { if (!viewModel.navigateBack()) viewModel.setScreen("Home") })
+                                "Festivals" -> com.example.ui.screens.festival.FestivalCompanionScreen(viewModel = viewModel, onBack = { if (!viewModel.navigateBack()) viewModel.setScreen("Home") })
                                 "Profile" -> ProfileScreen(viewModel = viewModel, onNavigateAdmin = { viewModel.setScreen("Admin") })
                                 "Contribute" -> com.example.ui.screens.contribute.ContributeScreen(
                                     viewModel = viewModel,
@@ -258,6 +261,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+
+                        OfflineBanner(isEng = isEng, modifier = Modifier.align(Alignment.TopCenter))
 
                         com.example.ui.audio.FullAudioPlayerModal(isEnglish = isEng)
 

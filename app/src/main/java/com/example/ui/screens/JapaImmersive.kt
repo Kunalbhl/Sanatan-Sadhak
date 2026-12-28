@@ -305,6 +305,8 @@ fun JapaImmersive(
                     title = title,
                     subtitle = subtitle,
                     footer = if (isEng) "Mala ${count / beads} complete" else "माला ${count / beads} पूर्ण",
+                    shareLabel = if (isEng) "Share" else "साझा करें",
+                    mantraLine = mantraTitle,
                     onDismiss = { showGreeting = false }
                 )
             }
@@ -442,11 +444,12 @@ private fun SmallAction(label: String, onClick: () -> Unit) {
 
 /** Golden bloom with falling petals and the deity's greeting, shown when a mala is complete. */
 @Composable
-private fun MalaGreeting(title: String, subtitle: String, footer: String, onDismiss: () -> Unit) {
+private fun MalaGreeting(title: String, subtitle: String, footer: String, shareLabel: String, mantraLine: String, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
     val fade = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         fade.animateTo(1f, tween(700))
-        delay(4200)
+        delay(7000)
         fade.animateTo(0f, tween(500))
         onDismiss()
     }
@@ -488,6 +491,14 @@ private fun MalaGreeting(title: String, subtitle: String, footer: String, onDism
             }
             Spacer(Modifier.height(18.dp))
             Text(footer, color = Saffron.copy(alpha = fade.value), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(18.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(1.dp, GoldLight.copy(alpha = 0.7f * fade.value), RoundedCornerShape(20.dp))
+                    .clickable { com.example.utils.ShareCard.share(ctx, title, "$footer\n$mantraLine", "Jai Sanatan 🙏", shareLabel) }
+                    .padding(horizontal = 22.dp, vertical = 9.dp)
+            ) { Text(shareLabel, color = GoldLight.copy(alpha = fade.value), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
