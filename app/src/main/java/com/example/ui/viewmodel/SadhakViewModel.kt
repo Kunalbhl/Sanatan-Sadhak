@@ -1242,6 +1242,8 @@ data class FilterParams(val eng: Boolean, val cat: String, val sort: String, val
         "videos", "video", "darshan" -> "Videos"
         "instagramupdates", "updates", "divineupdates" -> "InstagramUpdates"
         "chat", "aimitra", "ai" -> "Chat"
+        "ritual", "daily ritual" -> "Ritual"
+        "festivals", "festival" -> "Festivals"
         "calendar", "panchang" -> "Calendar"
         "profile", "settings" -> "Profile"
         "admin" -> "Admin"
