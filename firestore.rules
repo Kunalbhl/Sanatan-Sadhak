@@ -22,7 +22,14 @@ service cloud.firestore {
       // Users create their own profile but can never give themselves a role; admins can.
       allow create: if (isOwner(userId) && (!('role' in request.resource.data) || request.resource.data.role == 'Regular')) || isAdmin();
       allow update: if (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])) || isAdmin();
-      allow delete: if isAdmin();
+      // Owners may delete their own profile (account deletion); admins too.
+      allow delete: if isOwner(userId) || isAdmin();
+
+      // Private backup of the user's personal data (karma, gratitude, sankalpa, mantras, progress ...).
+      // Only the owner can read or write it; nobody else, not even other signed-in users.
+      match /backup/{section} {
+        allow read, write: if isOwner(userId);
+      }
     }
 
     // Community Posts collection

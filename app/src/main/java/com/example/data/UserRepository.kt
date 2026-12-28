@@ -257,7 +257,16 @@ class UserRepository private constructor(private val appContext: Context) {
         }
     }
 
-    private val settingFiles = listOf("app_prefs", "panchang_prefs", com.example.notifications.SadhakReminderScheduler.PREFS_NAME)
+    private val baseSettingFiles = listOf("app_prefs", "panchang_prefs", com.example.notifications.SadhakReminderScheduler.PREFS_NAME)
+
+    /** Also the per-account Japa file (counter, mala, mantra, streak) so it survives reinstall. */
+    private val settingFiles: List<String> get() {
+        val e = _userEmailState.value.trim().lowercase()
+        return if (e.isBlank()) baseSettingFiles
+        else baseSettingFiles + ("mantra_counter_prefs_" + e.replace("[^a-zA-Z0-9_]".toRegex(), "_"))
+    }
+
+    val cloudBackup: CloudBackup by lazy { CloudBackup(context, firebaseService, db) }
     private val sensitiveKey = Regex("(?i)password|token|secret|api|remembered|email|auth|session")
 
     /** Upload all non-sensitive preferences so they are never lost on reinstall. */
