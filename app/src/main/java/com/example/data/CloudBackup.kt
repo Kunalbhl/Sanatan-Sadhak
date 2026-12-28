@@ -189,7 +189,7 @@ class CloudBackup(
             } else if (spec.newerCol != null) {
                 val cloudNewer = (jsonValue(row, spec.newerCol) as? Number)?.toLong() ?: 0L
                 if (cloudNewer > (existingNewer ?: 0L)) {
-                    if (sdb.insertWithOnConflict(spec.table, null, cv, SQLiteDatabase.CONFLICT_REPLACE) != -1L) changed++
+                    if (sdb.insert(spec.table, SQLiteDatabase.CONFLICT_REPLACE, cv) != -1L) changed++
                 }
             }
         }
