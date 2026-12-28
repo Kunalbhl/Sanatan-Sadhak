@@ -59,7 +59,7 @@ To help track your personal spiritual journey, the application records:
 
 The application requests access to **Approximate (Coarse) and Precise (Fine) Location**:
 - **Why Location is Needed:** Vedic astrological calculations (such as Sunrise, Sunset, Tithi start/end times, and Rahu Kalam) depend strictly on local solar coordinates (latitude and longitude). Location is also used in the Temple Finder feature to show nearby pilgrimage sites and estimate geographical distance.
-- **Transmission & Storage:** Location coordinates are processed **on-device** to compute local solar ephemeris values and search local temple coordinates. Your real-time location is **never sold, broadcast, or stored on our servers**.
+- **Transmission & Storage:** Location coordinates are processed **on-device** to compute local solar ephemeris values and search local temple coordinates. Your real-time location is **never sold, broadcast, or stored on our servers**. When you use Temple Finder, the place you type or your approximate coordinates are sent to OpenStreetMap's public Nominatim search service to find temples; no account identifier is sent.
 - **Permission Control:** Location permission is entirely optional. If you decline location access, the application automatically falls back to standard regional coordinates without crashing or blocking functionality.
 
 ---
@@ -92,6 +92,7 @@ We use trusted infrastructure providers to operate the app:
 - **Firebase Authentication (Google LLC):** For user authentication and identity verification.
 - **Cloud Firestore (Google LLC):** For storing user profiles and community discussions.
 - **Google Gemini API (Google LLC):** For processing Sadhak Mitra AI conversational requests.
+- **OpenStreetMap Nominatim (OpenStreetMap Foundation):** For finding temples from a typed place or nearby coordinates.
 
 *All network communication is conducted over encrypted channels (HTTPS / TLS 1.3).*
 
