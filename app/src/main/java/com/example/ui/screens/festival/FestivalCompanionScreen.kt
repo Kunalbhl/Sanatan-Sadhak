@@ -13,7 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.FestivalEntity
-import com.example.ui.screens.community.SourceDiscussion
+import com.example.ui.screens.SourceDiscussion
 import com.example.ui.viewmodel.AiMitraViewModel
 import com.example.ui.viewmodel.SadhakViewModel
 import java.text.SimpleDateFormat
@@ -21,6 +21,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 /** Upcoming festivals from the live calendar, with a countdown, Ask Mitra, discussion and a learn-more link. */
 @Composable
 fun FestivalCompanionScreen(viewModel: SadhakViewModel, onBack: () -> Unit, aiViewModel: AiMitraViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
@@ -53,7 +54,7 @@ fun FestivalCompanionScreen(viewModel: SadhakViewModel, onBack: () -> Unit, aiVi
         if (sel == null) {
             if (upcoming.isEmpty()) item { Text(t("No upcoming festivals found yet. Open the Panchang calendar once to load them.", "अभी कोई आगामी त्योहार नहीं मिला। लोड करने के लिए एक बार पंचांग कैलेंडर खोलें।")) }
             items(upcoming) { f ->
-                Card(Modifier.fillMaxWidth(), onClick = { selected = f }) {
+                Card(onClick = { selected = f }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         Text(f.name, fontWeight = FontWeight.Bold)
                         val n = daysLeft(f)
