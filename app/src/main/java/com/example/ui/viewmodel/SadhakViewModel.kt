@@ -620,7 +620,19 @@ class SadhakViewModel(application: Application) : AndroidViewModel(application) 
 
     fun logoutUser() {
         sessionPrefs().edit().remove("remembered_email").apply()
-        userRepository.logout()
+        val email = userEmail.value
+        viewModelScope.launch {
+            // Save everything to the account's cloud folder first, then remove it from this phone
+            if (email.isNotBlank()) {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                        userRepository.backupSettings()
+                        userRepository.cloudBackup.onLogout(email)
+                    }
+                } catch (e: Exception) { android.util.Log.w("SadhakVM", "logout backup failed: ${e.message}") }
+            }
+            userRepository.logout()
+        }
     }
 
     fun setUserSessionForTesting(email: String, role: String, name: String = "Test Sadhak") {
@@ -794,13 +806,21 @@ class SadhakViewModel(application: Application) : AndroidViewModel(application) 
                 if (userRepository.restoreSettings()) {
                     com.example.data.AppPreferences.init(getApplication())
                 }
+                userRepository.cloudBackup.onLogin(email)
                 userRepository.backupSettings()
+                userRepository.cloudBackup.upload(email)
             } catch (e: Exception) { android.util.Log.w("SadhakVM", "cloud sync failed: ${e.message}") }
         }
     }
 
     fun backupSettingsNow() {
-        viewModelScope.launch { try { userRepository.backupSettings() } catch (_: Exception) {} }
+        viewModelScope.launch {
+            try {
+                userRepository.backupSettings()
+                val email = userEmail.value
+                if (email.isNotBlank()) userRepository.cloudBackup.upload(email)
+            } catch (_: Exception) {}
+        }
     }
 
     fun completeOnboardingForActiveUser() {
@@ -861,6 +881,7 @@ class SadhakViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
+        userRepository.cloudBackup.startWatching(viewModelScope) { userEmail.value }
         _notifications.value = listOf()
 
         
@@ -1464,6 +1485,7 @@ data class FilterParams(val eng: Boolean, val cat: String, val sort: String, val
             _isLoading.value = false
             if (success) {
                 userRepository.loginAsUser(newUser)
+                syncCloudAfterLogin(newUser.email)
                 userRepository.setRememberedUser(newUser.email)
                 _showLanguagePrefDialog.value = true
                 onResult(true, "Successfully Registered and Logged In!")
@@ -1513,6 +1535,7 @@ data class FilterParams(val eng: Boolean, val cat: String, val sort: String, val
                     )
                     userRepository.registerUser(defaultSuper)
                     userRepository.loginAsUser(defaultSuper)
+                    syncCloudAfterLogin(defaultSuper.email)
                     if (rememberMe) {
                         userRepository.setRememberedUser(defaultSuper.email)
                     } else {

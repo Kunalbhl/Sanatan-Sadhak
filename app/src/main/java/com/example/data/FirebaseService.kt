@@ -228,6 +228,41 @@ class FirebaseService(private val context: Context) {
         } catch (e: Exception) { Log.e(tag, "Failed to load settings: ${e.message}"); null }
     }
 
+    /** Private per-account backup of personal data: users/{uid}/backup/{section}. */
+    suspend fun saveBackupSections(sections: Map<String, String>): Boolean {
+        if (!_isFirebaseAvailable.value || firestore == null) return false
+        val uid = auth?.currentUser?.uid ?: return false
+        return try {
+            val batch = firestore!!.batch()
+            val now = System.currentTimeMillis()
+            sections.forEach { (name, packed) ->
+                batch.set(
+                    firestore!!.collection("users").document(uid).collection("backup").document(name),
+                    hashMapOf("z" to packed, "updatedAt" to now)
+                )
+            }
+            batch.commit().await()
+            true
+        } catch (e: Exception) { Log.e(tag, "Failed to save backup: ${e.message}"); false }
+    }
+
+    /** Section name -> packed data. Empty map if the account has no backup yet; null if it could not be read. */
+    suspend fun loadBackupSections(): Map<String, String>? {
+        if (!_isFirebaseAvailable.value || firestore == null) return null
+        val uid = auth?.currentUser?.uid ?: return null
+        return try {
+            val snap = firestore!!.collection("users").document(uid).collection("backup").get().await()
+            snap.documents.mapNotNull { d -> d.getString("z")?.let { d.id to it } }.toMap()
+        } catch (e: Exception) { Log.e(tag, "Failed to load backup: ${e.message}"); null }
+    }
+
+    private suspend fun deleteBackupSections(uid: String) {
+        try {
+            val col = firestore!!.collection("users").document(uid).collection("backup")
+            col.get().await().documents.forEach { it.reference.delete().await() }
+        } catch (e: Exception) { Log.w(tag, "Could not delete backup: ${e.message}") }
+    }
+
     /** Signed-in user's cloud profile (null if none / offline). */
     suspend fun loadProfile(email: String): Map<String, Any>? {
         if (!_isFirebaseAvailable.value || firestore == null) return null
@@ -327,6 +362,7 @@ class FirebaseService(private val context: Context) {
             val currentUser = auth?.currentUser
             if (currentUser != null) {
                 val uid = currentUser.uid
+                deleteBackupSections(uid)
                 firestore?.collection("users")?.document(uid)?.delete()?.await()
                 currentUser.delete().await()
                 _currentUserState.value = null
