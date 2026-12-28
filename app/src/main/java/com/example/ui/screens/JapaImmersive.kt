@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -299,6 +301,8 @@ fun JapaImmersive(
                 }
             }
 
+            FloatingNames(count = count, text = mantraTitle)
+
             if (showGreeting) {
                 val (title, subtitle) = greetingFor(selectedMantraId, customMantraText, isEng)
                 MalaGreeting(
@@ -530,5 +534,58 @@ internal fun greetingFor(mantraId: String, customText: String, isEng: Boolean): 
         has("vishnu", "narayan", "hari", "विष्णु", "नारायण", "हरि") -> g("जय श्री हरि", "Jai Shri Hari", "आपकी माला पूर्ण हुई", "Your mala is complete")
         has("sai", "साई") -> g("ॐ साईं राम", "Om Sai Ram", "आपकी माला पूर्ण हुई", "Your mala is complete")
         else -> g("प्रणाम, साधक", "Pranam, Sadhak", "आपकी माला पूर्ण हुई", "Your mala is complete")
+    }
+}
+
+
+private class FloatingName(val id: Int, val startX: Float, val sway: Float)
+
+/**
+ * Each chant releases the mantra's name from the lower part of the screen. It floats up in a gentle curve and
+ * dissolves into the glowing centre of the mala, as if the name were being offered into the mantra.
+ */
+@Composable
+private fun FloatingNames(count: Int, text: String) {
+    val items = remember { mutableStateListOf<FloatingName>() }
+    var seq by remember { mutableIntStateOf(0) }
+    var prev by remember { mutableIntStateOf(count) }
+    LaunchedEffect(count) {
+        if (count > prev) {
+            seq++
+            val r = ((seq * 7919) % 100) / 100f
+            items.add(FloatingName(seq, (r - 0.5f) * 0.5f, if (seq % 2 == 0) 1f else -1f))
+            if (items.size > 6) items.removeAt(0)
+        }
+        prev = count
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        items.toList().forEach { item ->
+            key(item.id) {
+                val p = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    p.animateTo(1f, tween(1500, easing = FastOutSlowInEasing))
+                    items.remove(item)
+                }
+                val t = p.value
+                val x = wPx * (0.5f + item.startX * (1f - t)) + item.sway * sin(t * 3.1416f * 2f) * wPx * 0.06f
+                val y = hPx * (0.88f - 0.42f * t)
+                val a = if (t < 0.15f) t / 0.15f else (1f - t).coerceIn(0f, 1f)
+                Text(
+                    text = text,
+                    color = GoldLight.copy(alpha = a * 0.95f),
+                    fontSize = (22f - 8f * t).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = x - 120.dp.toPx()
+                        translationY = y
+                        scaleX = 1f - 0.35f * t; scaleY = 1f - 0.35f * t
+                    }.width(240.dp),
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     }
 }
