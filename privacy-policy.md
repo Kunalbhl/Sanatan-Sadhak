@@ -51,7 +51,7 @@ To help track your personal spiritual journey, the application records:
 - **Reading Progress & Bookmarks:** Current reading chapter in scriptures (Bhagavad Gita, Upanishads, etc.) and saved favorite verses.
 - **User Preferences:** Preferred language (Hindi or English), audio preferences, and theme settings.
 
-*This data is primarily persisted locally on your device in an encrypted Room SQLite database and synchronized with your Firebase account if signed in.*
+*This data is kept on your device and, when you are signed in, backed up to a private folder in your account (readable only by you) so that you can restore it after a reinstall or on a new phone. Deleting your account permanently deletes this backup.*
 
 ---
 
