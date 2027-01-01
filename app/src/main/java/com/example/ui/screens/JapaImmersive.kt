@@ -3,6 +3,9 @@ package com.example.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -101,6 +104,7 @@ fun JapaImmersive(
     mantraTitle: String,
     mantraVerse: String,
     customMantraText: String,
+    onCustomText: (String) -> Unit,
     count: Int,
     beadsPerMala: Int,
     targetMalas: Int,
@@ -158,6 +162,7 @@ fun JapaImmersive(
     val embers = remember { List(30) { i -> floatArrayOf(((i * 37) % 100) / 100f, ((i * 53) % 100) / 100f, 0.4f + ((i * 17) % 60) / 100f, 2f + (i % 5)) } }
 
     var dragAcc by remember { mutableFloatStateOf(0f) }
+    var targetPos by remember { mutableStateOf(Offset.Unspecified) }
 
     Dialog(
         onDismissRequest = onClose,
@@ -215,7 +220,7 @@ fun JapaImmersive(
             }
 
             Column(
-                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -254,17 +259,49 @@ fun JapaImmersive(
                         }
                     }
                 }
-                if (mantraVerse.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        mantraVerse,
-                        color = GoldLight.copy(alpha = 0.92f),
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 20.sp,
-                        maxLines = 3,
-                        modifier = Modifier.padding(horizontal = 10.dp)
-                    )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { c ->
+                            val o = c.positionInWindow()
+                            targetPos = Offset(o.x + c.size.width / 2f, o.y + c.size.height / 2f)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selectedMantraId == "custom") {
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = customMantraText,
+                            onValueChange = onCustomText,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = FlowPink, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(FlowPink),
+                            maxLines = 3,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, FlowPink.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            decorationBox = { inner ->
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (customMantraText.isEmpty()) Text(
+                                        if (isEng) "Tap here and type your mantra or name" else "यहाँ अपना मंत्र या नाम लिखें",
+                                        color = Color.White.copy(alpha = 0.45f), fontSize = 14.sp, textAlign = TextAlign.Center
+                                    )
+                                    inner()
+                                }
+                            }
+                        )
+                    } else if (mantraVerse.isNotBlank()) {
+                        Text(
+                            mantraVerse,
+                            color = FlowPink.copy(alpha = 0.95f),
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 21.sp,
+                            maxLines = 3,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                    } else Spacer(Modifier.height(24.dp))
                 }
 
                 // The mala
@@ -301,7 +338,7 @@ fun JapaImmersive(
                 }
             }
 
-            FloatingNames(count = count, text = mantraTitle)
+            FloatingNames(count = count, text = if (selectedMantraId == "custom") customMantraText.ifBlank { mantraTitle } else mantraTitle, target = targetPos)
 
             if (showGreeting) {
                 val (title, subtitle) = greetingFor(selectedMantraId, customMantraText, isEng)
@@ -538,17 +575,20 @@ internal fun greetingFor(mantraId: String, customText: String, isEng: Boolean): 
 }
 
 
+private val FlowPink = Color(0xFFFF9EC4)
+
 private class FloatingName(val id: Int, val startX: Float, val sway: Float)
 
 /**
- * Each chant releases the mantra's name from the lower part of the screen. It floats up in a gentle curve and
- * dissolves into the glowing centre of the mala, as if the name were being offered into the mantra.
+ * Each chant releases the name from the lower part of the screen. It floats up in a gentle curve and
+ * flows into the mantra text at the top, as if the name were being offered into the mantra.
  */
 @Composable
-private fun FloatingNames(count: Int, text: String) {
+private fun FloatingNames(count: Int, text: String, target: Offset) {
     val items = remember { mutableStateListOf<FloatingName>() }
     var seq by remember { mutableIntStateOf(0) }
     var prev by remember { mutableIntStateOf(count) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(count) {
         if (count > prev) {
             seq++
@@ -558,32 +598,37 @@ private fun FloatingNames(count: Int, text: String) {
         }
         prev = count
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
+        val tx = if (target.isSpecified) target.x - origin.x else wPx / 2f
+        val ty = if (target.isSpecified) target.y - origin.y else hPx * 0.2f
         items.toList().forEach { item ->
             key(item.id) {
                 val p = remember { Animatable(0f) }
                 LaunchedEffect(Unit) {
-                    p.animateTo(1f, tween(1500, easing = FastOutSlowInEasing))
+                    p.animateTo(1f, tween(1700, easing = FastOutSlowInEasing))
                     items.remove(item)
                 }
                 val t = p.value
-                val x = wPx * (0.5f + item.startX * (1f - t)) + item.sway * sin(t * 3.1416f * 2f) * wPx * 0.06f
-                val y = hPx * (0.88f - 0.42f * t)
-                val a = if (t < 0.15f) t / 0.15f else (1f - t).coerceIn(0f, 1f)
+                val sx = wPx * (0.5f + item.startX)
+                val sy = hPx * 0.86f
+                val x = sx + (tx - sx) * t + item.sway * sin(t * 3.1416f * 2f) * wPx * 0.07f * (1f - t)
+                val y = sy + (ty - sy) * t
+                val a = when { t < 0.12f -> t / 0.12f; t > 0.85f -> ((1f - t) / 0.15f).coerceIn(0f, 1f); else -> 1f }
                 Text(
                     text = text,
-                    color = GoldLight.copy(alpha = a * 0.95f),
-                    fontSize = (22f - 8f * t).sp,
+                    color = FlowPink.copy(alpha = a),
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    modifier = Modifier.graphicsLayer {
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(240.dp).graphicsLayer {
                         translationX = x - 120.dp.toPx()
-                        translationY = y
-                        scaleX = 1f - 0.35f * t; scaleY = 1f - 0.35f * t
-                    }.width(240.dp),
-                    textAlign = TextAlign.Center
+                        translationY = y - 12.dp.toPx()
+                        val sc = 1f - 0.4f * t
+                        scaleX = sc; scaleY = sc
+                    }
                 )
             }
         }
