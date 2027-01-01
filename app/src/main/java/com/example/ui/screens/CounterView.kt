@@ -1009,6 +1009,7 @@ fun CounterView(isEng: Boolean, viewModel: SadhakViewModel) {
             selectedMantraId = selectedMantraId,
             onMantra = { selectedMantraId = it; saveString("selected_mantra_id", it) },
             customMantraText = customMantraText,
+            onCustomText = { customMantraText = it; saveString("custom_mantra_text", it) },
             mantraTitle = if (activeMantra.id == "custom") (if (isEng) "Custom Mantra" else "व्यक्तिगत मंत्र") else (if (isEng) activeMantra.nameEn else activeMantra.nameHi),
             mantraVerse = if (activeMantra.id == "custom") customMantraText else activeMantra.verse,
             count = count,
