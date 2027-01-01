@@ -73,16 +73,20 @@ data class MalaType(
     val base: Color,
     val dark: Color,
     val ridged: Boolean = false,
-    val gloss: Float = 0.5f
+    val gloss: Float = 0.5f,
+    val bgTop: Color = Color(0xFF0E0612),
+    val bgBottom: Color = Color(0xFF3B1608),
+    val accent: Color = Color(0xFFF2A33A),
+    val flow: Color = Color(0xFFFF9EC4)
 )
 
 val malaTypes = listOf(
-    MalaType("rudraksha", "Rudraksha", "रुद्राक्ष", Color(0xFFC08A55), Color(0xFF7A4B24), Color(0xFF3E2210), ridged = true, gloss = 0.28f),
-    MalaType("tulsi", "Tulsi", "तुलसी", Color(0xFFB59A62), Color(0xFF6E5530), Color(0xFF33260F), gloss = 0.35f),
-    MalaType("chandan", "Chandan (Sandalwood)", "चंदन", Color(0xFFF3DEB0), Color(0xFFD1A867), Color(0xFF8C6530), gloss = 0.5f),
-    MalaType("sphatik", "Sphatik (Crystal)", "स्फटिक", Color(0xFFFFFFFF), Color(0xFFCFE4F2), Color(0xFF7FA6C2), gloss = 0.95f),
-    MalaType("kamalgatta", "Kamal Gatta (Lotus seed)", "कमलगट्टा", Color(0xFF7C7469), Color(0xFF3F3A33), Color(0xFF16130F), gloss = 0.4f),
-    MalaType("moonga", "Moonga (Coral)", "मूँगा", Color(0xFFFF8A78), Color(0xFFD1301F), Color(0xFF6E0E06), gloss = 0.7f)
+    MalaType("rudraksha", "Rudraksha", "रुद्राक्ष", Color(0xFFC08A55), Color(0xFF7A4B24), Color(0xFF3E2210), ridged = true, gloss = 0.28f, bgTop = Color(0xFF0E0612), bgBottom = Color(0xFF3B1608), accent = Color(0xFFF2A33A), flow = Color(0xFFFF9EC4)),
+    MalaType("tulsi", "Tulsi", "तुलसी", Color(0xFFB59A62), Color(0xFF6E5530), Color(0xFF33260F), gloss = 0.35f, bgTop = Color(0xFF050F08), bgBottom = Color(0xFF1B3D1C), accent = Color(0xFF8BC34A), flow = Color(0xFFC8F7D0)),
+    MalaType("chandan", "Chandan (Sandalwood)", "चंदन", Color(0xFFF3DEB0), Color(0xFFD1A867), Color(0xFF8C6530), gloss = 0.5f, bgTop = Color(0xFF160F06), bgBottom = Color(0xFF5C3E1A), accent = Color(0xFFF3DEB0), flow = Color(0xFFFFB3A7)),
+    MalaType("sphatik", "Sphatik (Crystal)", "स्फटिक", Color(0xFFFFFFFF), Color(0xFFCFE4F2), Color(0xFF7FA6C2), gloss = 0.95f, bgTop = Color(0xFF040A16), bgBottom = Color(0xFF12335A), accent = Color(0xFF8FD3FF), flow = Color(0xFFFFE9A8)),
+    MalaType("kamalgatta", "Kamal Gatta (Lotus seed)", "कमलगट्टा", Color(0xFF7C7469), Color(0xFF3F3A33), Color(0xFF16130F), gloss = 0.4f, bgTop = Color(0xFF10081A), bgBottom = Color(0xFF3C1B47), accent = Color(0xFFD98AE8), flow = Color(0xFFFFD180)),
+    MalaType("moonga", "Moonga (Coral)", "मूँगा", Color(0xFFFF8A78), Color(0xFFD1301F), Color(0xFF6E0E06), gloss = 0.7f, bgTop = Color(0xFF160303), bgBottom = Color(0xFF5A0F0B), accent = Color(0xFFFF7A5C), flow = Color(0xFFFFE0B2))
 )
 
 data class JapaMantraOption(val id: String, val title: String, val verse: String)
@@ -127,6 +131,18 @@ fun JapaImmersive(
     val malasDone = count / beads
     val total = beads * targetMalas.coerceAtLeast(1)
     val mala = malaTypes.firstOrNull { it.id == malaTypeId } ?: malaTypes.first()
+    // The whole screen takes the colours of the chosen mala, fading from the old look to the new one
+    val themeSpec = tween<Color>(900, easing = FastOutSlowInEasing)
+    val bgTop by androidx.compose.animation.animateColorAsState(mala.bgTop, themeSpec, label = "bgTop")
+    val bgBottom by androidx.compose.animation.animateColorAsState(mala.bgBottom, themeSpec, label = "bgBottom")
+    val accent by androidx.compose.animation.animateColorAsState(mala.accent, themeSpec, label = "accent")
+    val flow by androidx.compose.animation.animateColorAsState(mala.flow, themeSpec, label = "flow")
+    // A ring of light spreads out from the centre whenever the mala is changed
+    val burst = remember { Animatable(1f) }
+    var firstMala by remember { mutableStateOf(true) }
+    LaunchedEffect(malaTypeId) {
+        if (firstMala) { firstMala = false } else { burst.snapTo(0f); burst.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+    }
 
     // Ring position in beads. It follows the count with a little overshoot so every bead "clicks" into place.
     val pos = remember { Animatable(count.toFloat()) }
@@ -171,7 +187,7 @@ fun JapaImmersive(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF0E0612), Color(0xFF2B0F14), Color(0xFF3B1608), Color(0xFF0D0504))))
+                .background(Brush.verticalGradient(listOf(bgTop.dim(0.7f), bgTop, bgBottom, bgTop.dim(0.5f))))
                 .pointerInput(Unit) { detectTapGestures(onTap = { draw() }) }
                 .pointerInput(Unit) {
                     detectDragGestures(
@@ -190,9 +206,10 @@ fun JapaImmersive(
                 val c = Offset(size.width / 2f, size.height * 0.46f)
                 val maxR = size.minDimension * 0.62f
                 drawCircle(
-                    Brush.radialGradient(listOf(Saffron.copy(alpha = 0.16f + 0.1f * press.value), Color.Transparent), center = c, radius = maxR * 1.3f),
+                    Brush.radialGradient(listOf(accent.copy(alpha = 0.16f + 0.1f * press.value), Color.Transparent), center = c, radius = maxR * 1.3f),
                     radius = maxR * 1.3f, center = c
                 )
+                if (burst.value < 1f) drawCircle(accent.copy(alpha = (1f - burst.value) * 0.6f), radius = maxR * (0.2f + 1.3f * burst.value), center = c, style = Stroke(width = 6f + 10f * (1f - burst.value)))
                 val spin = drift * 360f * 2f + pos.value * 1.5f
                 for (ring in 0..2) {
                     val petals = 12 + ring * 6
@@ -273,13 +290,13 @@ fun JapaImmersive(
                         androidx.compose.foundation.text.BasicTextField(
                             value = customMantraText,
                             onValueChange = onCustomText,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = FlowPink, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(FlowPink),
+                            textStyle = androidx.compose.ui.text.TextStyle(color = flow, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(flow),
                             maxLines = 3,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, FlowPink.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .border(1.dp, flow.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.Center) {
@@ -294,7 +311,7 @@ fun JapaImmersive(
                     } else if (mantraVerse.isNotBlank()) {
                         Text(
                             mantraVerse,
-                            color = FlowPink.copy(alpha = 0.95f),
+                            color = flow.copy(alpha = 0.95f),
                             fontSize = 15.sp,
                             textAlign = TextAlign.Center,
                             lineHeight = 21.sp,
@@ -307,7 +324,7 @@ fun JapaImmersive(
                 // The mala
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawMala(mala, beads, pos.value, press.value)
+                        drawMala(mala, beads, pos.value, press.value, accent, if (count > 0 && inMala == 0) beads else inMala)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = (-22).dp)) {
                         Text(
@@ -318,7 +335,7 @@ fun JapaImmersive(
                         )
                         Text(
                             text = if (isEng) "of $beads  ·  Mala ${malasDone + 1} of $targetMalas" else "$beads में  ·  माला ${malasDone + 1} / $targetMalas",
-                            color = Saffron, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = if (isEng) "$count of $total chants" else "$count / $total जप",
@@ -338,7 +355,7 @@ fun JapaImmersive(
                 }
             }
 
-            FloatingNames(count = count, text = if (selectedMantraId == "custom") customMantraText.ifBlank { mantraTitle } else mantraTitle, target = targetPos)
+            FloatingNames(flow = flow, count = count, text = if (selectedMantraId == "custom") customMantraText.ifBlank { mantraTitle } else mantraTitle, target = targetPos)
 
             if (showGreeting) {
                 val (title, subtitle) = greetingFor(selectedMantraId, customMantraText, isEng)
@@ -360,7 +377,7 @@ fun JapaImmersive(
  * bottom, nearest and biggest; beads shrink and dim as they travel round the back. The first bead is the
  * larger guru (Sumeru) bead with its tassel, and it travels with the ring.
  */
-private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Float) {
+private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Float, accent: Color, counted: Int) {
     val cx = size.width / 2f
     val cy = size.height * 0.44f
     val rx = size.width * 0.43f
@@ -368,7 +385,7 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
     val step = (2 * PI / beads).toFloat()
     // bead size so neighbours just touch at the front, where the ring is widest-spaced
     val frontSpacing = 2f * PI.toFloat() * rx / beads
-    val baseR = (frontSpacing * 0.62f).coerceIn(9f, size.width * 0.052f)
+    val baseR = (frontSpacing * 0.5f).coerceIn(9f, size.width * 0.052f)
 
     // Thumb, behind the front beads: it presses down as a bead is drawn
     val thumbTop = cy + ry - baseR * 1.6f + press * baseR * 0.9f
@@ -404,7 +421,9 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
     for (b in list) {
         val scale = 0.46f + 1.15f * b.depth.pow(1.7f)
         val guru = b.i == 0
-        val r = baseR * scale * (if (guru) 1.5f else 1f)
+        // the quarter-marker beads (every 27th of 108) are small and coloured, so you can see which quarter you are in
+        val marker = beads % 4 == 0 && !guru && b.i % (beads / 4) == 0
+        val r = baseR * scale * (if (guru) 1.5f else if (marker) 0.72f else 1f)
         val c = Offset(b.x, b.y)
 
         // soft contact shadow
@@ -413,7 +432,7 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
         val shade = 0.55f + 0.45f * b.depth
         drawCircle(
             brush = Brush.radialGradient(
-                listOf(mala.light.dim(shade), mala.base.dim(shade), mala.dark.dim(shade)),
+                if (marker) listOf(accent.dim(shade), accent.dim(shade * 0.8f), accent.dim(shade * 0.45f)) else listOf(mala.light.dim(shade), mala.base.dim(shade), mala.dark.dim(shade)),
                 center = c - Offset(r * 0.32f, r * 0.34f), radius = r * 1.55f
             ),
             radius = r, center = c
@@ -430,6 +449,9 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
                 )
             }
         }
+        // beads already drawn in this round glow softly; the rest stay plain, so the position is always visible
+        val isCounted = counted > 0 && ((b.i in 1..counted) || (counted >= beads && guru))
+        if (isCounted) drawCircle(accent.copy(alpha = 0.55f * shade), radius = r * 1.1f, center = c, style = Stroke(width = max(1.5f, r * 0.14f)))
         // highlight
         drawCircle(Color.White.copy(alpha = 0.6f * mala.gloss * shade), radius = r * 0.2f, center = c - Offset(r * 0.4f, r * 0.45f))
 
@@ -450,7 +472,7 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
 
     // glow around the bead in the thumb's hold
     drawCircle(
-        Saffron.copy(alpha = 0.22f + 0.25f * press), radius = baseR * 2.15f,
+        accent.copy(alpha = 0.3f + 0.3f * press), radius = baseR * 2.15f,
         center = Offset(cx, cy + ry), style = Stroke(width = 3f)
     )
 }
@@ -575,8 +597,6 @@ internal fun greetingFor(mantraId: String, customText: String, isEng: Boolean): 
 }
 
 
-private val FlowPink = Color(0xFFFF9EC4)
-
 private class FloatingName(val id: Int, val startX: Float, val sway: Float)
 
 /**
@@ -584,7 +604,7 @@ private class FloatingName(val id: Int, val startX: Float, val sway: Float)
  * flows into the mantra text at the top, as if the name were being offered into the mantra.
  */
 @Composable
-private fun FloatingNames(count: Int, text: String, target: Offset) {
+private fun FloatingNames(count: Int, text: String, target: Offset, flow: Color) {
     val items = remember { mutableStateListOf<FloatingName>() }
     var seq by remember { mutableIntStateOf(0) }
     var prev by remember { mutableIntStateOf(count) }
@@ -618,7 +638,7 @@ private fun FloatingNames(count: Int, text: String, target: Offset) {
                 val a = when { t < 0.12f -> t / 0.12f; t > 0.85f -> ((1f - t) / 0.15f).coerceIn(0f, 1f); else -> 1f }
                 Text(
                     text = text,
-                    color = FlowPink.copy(alpha = a),
+                    color = flow.copy(alpha = a),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
