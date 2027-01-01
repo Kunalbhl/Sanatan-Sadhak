@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -66,6 +67,7 @@ import kotlinx.coroutines.launch
 
 private val Saffron = Color(0xFFF2A33A)
 private val GoldLight = Color(0xFFFFE08A)
+private val DivineGold = Color(0xFFFFD54F)
 
 /** The kinds of mala a devotee can choose; each has its own bead look. */
 data class MalaType(
@@ -80,16 +82,17 @@ data class MalaType(
     val bgTop: Color = Color(0xFF0E0612),
     val bgBottom: Color = Color(0xFF3B1608),
     val accent: Color = Color(0xFFF2A33A),
-    val flow: Color = Color(0xFFFF9EC4)
+    val flow: Color = Color(0xFFFF9EC4),
+    val size: Float = 1f
 )
 
 val malaTypes = listOf(
-    MalaType("rudraksha", "Rudraksha", "रुद्राक्ष", Color(0xFFC08A55), Color(0xFF7A4B24), Color(0xFF3E2210), ridged = true, gloss = 0.28f, bgTop = Color(0xFF0E0612), bgBottom = Color(0xFF3B1608), accent = Color(0xFFF2A33A), flow = Color(0xFFFF9EC4)),
-    MalaType("tulsi", "Tulsi", "तुलसी", Color(0xFFB59A62), Color(0xFF6E5530), Color(0xFF33260F), gloss = 0.35f, bgTop = Color(0xFF050F08), bgBottom = Color(0xFF1B3D1C), accent = Color(0xFF8BC34A), flow = Color(0xFFC8F7D0)),
-    MalaType("chandan", "Chandan (Sandalwood)", "चंदन", Color(0xFFF3DEB0), Color(0xFFD1A867), Color(0xFF8C6530), gloss = 0.5f, bgTop = Color(0xFF160F06), bgBottom = Color(0xFF5C3E1A), accent = Color(0xFFF3DEB0), flow = Color(0xFFFFB3A7)),
+    MalaType("rudraksha", "Rudraksha", "रुद्राक्ष", Color(0xFFC08A55), Color(0xFF7A4B24), Color(0xFF3E2210), ridged = true, gloss = 0.28f, bgTop = Color(0xFF0E0612), bgBottom = Color(0xFF3B1608), accent = Color(0xFFF2A33A), flow = Color(0xFFFF9EC4), size = 1.1f),
+    MalaType("tulsi", "Tulsi", "तुलसी", Color(0xFFB59A62), Color(0xFF6E5530), Color(0xFF33260F), gloss = 0.35f, bgTop = Color(0xFF050F08), bgBottom = Color(0xFF1B3D1C), accent = Color(0xFF8BC34A), flow = Color(0xFFC8F7D0), size = 0.82f),
+    MalaType("chandan", "Chandan (Sandalwood)", "चंदन", Color(0xFFF3DEB0), Color(0xFFD1A867), Color(0xFF8C6530), gloss = 0.5f, bgTop = Color(0xFF160F06), bgBottom = Color(0xFF5C3E1A), accent = Color(0xFFF3DEB0), flow = Color(0xFFFFB3A7), size = 0.95f),
     MalaType("sphatik", "Sphatik (Crystal)", "स्फटिक", Color(0xFFFFFFFF), Color(0xFFCFE4F2), Color(0xFF7FA6C2), gloss = 0.95f, bgTop = Color(0xFF040A16), bgBottom = Color(0xFF12335A), accent = Color(0xFF8FD3FF), flow = Color(0xFFFFE9A8)),
-    MalaType("kamalgatta", "Kamal Gatta (Lotus seed)", "कमलगट्टा", Color(0xFF7C7469), Color(0xFF3F3A33), Color(0xFF16130F), gloss = 0.4f, bgTop = Color(0xFF10081A), bgBottom = Color(0xFF3C1B47), accent = Color(0xFFD98AE8), flow = Color(0xFFFFD180)),
-    MalaType("moonga", "Moonga (Coral)", "मूँगा", Color(0xFFFF8A78), Color(0xFFD1301F), Color(0xFF6E0E06), gloss = 0.7f, bgTop = Color(0xFF160303), bgBottom = Color(0xFF5A0F0B), accent = Color(0xFFFF7A5C), flow = Color(0xFFFFE0B2))
+    MalaType("kamalgatta", "Kamal Gatta (Lotus seed)", "कमलगट्टा", Color(0xFF7C7469), Color(0xFF3F3A33), Color(0xFF16130F), gloss = 0.4f, bgTop = Color(0xFF10081A), bgBottom = Color(0xFF3C1B47), accent = Color(0xFFD98AE8), flow = Color(0xFFFFD180), size = 1.05f),
+    MalaType("moonga", "Moonga (Coral)", "मूँगा", Color(0xFFFF8A78), Color(0xFFD1301F), Color(0xFF6E0E06), gloss = 0.7f, bgTop = Color(0xFF160303), bgBottom = Color(0xFF5A0F0B), accent = Color(0xFFFF7A5C), flow = Color(0xFFFFE0B2), size = 0.9f)
 )
 
 data class JapaMantraOption(val id: String, val title: String, val verse: String)
@@ -181,9 +184,14 @@ fun JapaImmersive(
     val embers = remember { List(30) { i -> floatArrayOf(((i * 37) % 100) / 100f, ((i * 53) % 100) / 100f, 0.4f + ((i * 17) % 60) / 100f, 2f + (i % 5)) } }
 
     var targetPos by remember { mutableStateOf(Offset.Unspecified) }
+    // Areas that are controls (buttons, pickers, the mantra box) never count a bead
+    val blocked = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    var malaMenu by remember { mutableStateOf(false) }
+    var mantraMenu by remember { mutableStateOf(false) }
+    var menuClosedAt by remember { mutableLongStateOf(0L) }
     val arrive = remember { Animatable(0f) }
     val arriveScope = rememberCoroutineScope()
-    val verseColor = androidx.compose.ui.graphics.lerp(Color.White, accent, 0.22f)
+    val verseColor = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.lerp(Color.White, accent, 0.22f), DivineGold, arrive.value)
 
     Dialog(
         onDismissRequest = onClose,
@@ -198,6 +206,16 @@ fun JapaImmersive(
                     // draws one extra bead for each stretch of finger travel.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        val onControl = blocked.values.any { it.contains(down.position) } ||
+                            malaMenu || mantraMenu || System.currentTimeMillis() - menuClosedAt < 400
+                        if (onControl) {
+                            // wait for the finger to lift without counting anything
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                if (ev.changes.all { it.changedToUpIgnoreConsumed() || !it.pressed }) break
+                            }
+                            return@awaitEachGesture
+                        }
                         var total = 0f
                         var last = down.position
                         var counted = 0
@@ -253,7 +271,7 @@ fun JapaImmersive(
                 modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().onGloballyPositioned { blocked["top"] = it.boundsInRoot() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -264,14 +282,13 @@ fun JapaImmersive(
                     ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White) }
                     Spacer(Modifier.weight(1f))
                     // Which mala
-                    var malaMenu by remember { mutableStateOf(false) }
                     Box {
                         SelectorChip((if (isEng) "Mala: " else "माला: ") + (if (isEng) mala.nameEn.substringBefore(" (") else mala.nameHi) + "  ▾") { malaMenu = true }
-                        DropdownMenu(expanded = malaMenu, onDismissRequest = { malaMenu = false }) {
+                        DropdownMenu(expanded = malaMenu, onDismissRequest = { malaMenu = false; menuClosedAt = System.currentTimeMillis() }) {
                             malaTypes.forEach { m ->
                                 DropdownMenuItem(
                                     text = { Text(if (isEng) m.nameEn else m.nameHi) },
-                                    onClick = { onMalaType(m.id); malaMenu = false }
+                                    onClick = { onMalaType(m.id); malaMenu = false; menuClosedAt = System.currentTimeMillis() }
                                 )
                             }
                         }
@@ -280,27 +297,26 @@ fun JapaImmersive(
 
                 Spacer(Modifier.height(6.dp))
                 // Which mantra
-                var mantraMenu by remember { mutableStateOf(false) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.onGloballyPositioned { blocked["picker"] = it.boundsInRoot() }) {
                 Box {
-                    SelectorChip("$mantraTitle  ▾") { mantraMenu = true }
-                    DropdownMenu(expanded = mantraMenu, onDismissRequest = { mantraMenu = false }) {
+                    SelectorChip((if (selectedMantraId == "custom") "✎ " else "") + "$mantraTitle  ▾") { mantraMenu = true }
+                    DropdownMenu(expanded = mantraMenu, onDismissRequest = { mantraMenu = false; menuClosedAt = System.currentTimeMillis() }) {
                         mantraOptions.forEach { m ->
-                            DropdownMenuItem(text = { Text(m.title) }, onClick = { onMantra(m.id); mantraMenu = false })
+                            DropdownMenuItem(text = { Text(m.title) }, onClick = { onMantra(m.id); mantraMenu = false; menuClosedAt = System.currentTimeMillis() })
                         }
                     }
+                }
+                if (selectedMantraId != "custom") {
+                    SelectorChip(if (isEng) "✎ Custom" else "✎ अपना मंत्र") { onMantra("custom") }
+                }
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .drawBehind {
-                            if (arrive.value > 0f) drawRoundRect(
-                                Brush.radialGradient(listOf(flow.copy(alpha = 0.55f * arrive.value), Color.Transparent), center = center, radius = size.width * 0.6f),
-                                cornerRadius = CornerRadius(40f, 40f)
-                            )
-                        }
                         .graphicsLayer { val sc = 1f + 0.06f * arrive.value; scaleX = sc; scaleY = sc }
                         .onGloballyPositioned { c ->
+                            blocked["mantra"] = c.boundsInRoot()
                             val o = c.positionInWindow()
                             targetPos = Offset(o.x + c.size.width / 2f, o.y + c.size.height / 2f)
                         },
@@ -310,13 +326,13 @@ fun JapaImmersive(
                         androidx.compose.foundation.text.BasicTextField(
                             value = customMantraText,
                             onValueChange = onCustomText,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = verseColor, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp, shadow = androidx.compose.ui.graphics.Shadow(flow, blurRadius = 6f + 40f * arrive.value)),
+                            textStyle = androidx.compose.ui.text.TextStyle(color = verseColor, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp, shadow = androidx.compose.ui.graphics.Shadow(DivineGold, blurRadius = 4f + 56f * arrive.value)),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
                             maxLines = 3,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, accent.copy(alpha = 0.4f + 0.5f * arrive.value), RoundedCornerShape(14.dp))
+                                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.Center) {
@@ -332,7 +348,7 @@ fun JapaImmersive(
                         Text(
                             mantraVerse,
                             color = verseColor,
-                            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(flow, blurRadius = 6f + 40f * arrive.value)),
+                            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(DivineGold, blurRadius = 4f + 56f * arrive.value)),
                             fontSize = 15.sp,
                             textAlign = TextAlign.Center,
                             lineHeight = 21.sp,
@@ -370,7 +386,7 @@ fun JapaImmersive(
                     color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.onGloballyPositioned { blocked["bottom"] = it.boundsInRoot() }) {
                     SmallAction(if (isEng) "Undo one" else "एक वापस", onUndo)
                     SmallAction(if (isEng) "Reset" else "रीसेट", onReset)
                 }
@@ -406,7 +422,7 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
     val step = (2 * PI / beads).toFloat()
     // bead size so neighbours just touch at the front, where the ring is widest-spaced
     val frontSpacing = 2f * PI.toFloat() * rx / beads
-    val baseR = (frontSpacing * 0.5f).coerceIn(9f, size.width * 0.052f)
+    val baseR = (frontSpacing * 0.5f * mala.size).coerceIn(9f, size.width * 0.052f)
 
     // Thumb, behind the front beads: it presses down as a bead is drawn
     val thumbTop = cy + ry - baseR * 1.6f + press * baseR * 0.9f
@@ -458,17 +474,26 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
             ),
             radius = r, center = c
         )
-        if (mala.ridged && r > 10f) {
-            // the grooved faces of a rudraksha
-            for (k in -1..1) {
-                drawArc(
-                    color = mala.dark.copy(alpha = 0.55f),
-                    startAngle = -78f, sweepAngle = 156f, useCenter = false,
-                    topLeft = Offset(c.x - r * 0.34f + k * r * 0.5f, c.y - r * 0.92f),
-                    size = Size(r * 0.68f, r * 1.84f),
-                    style = Stroke(width = max(1f, r * 0.07f))
-                )
+        if (mala.ridged && r > 6f) {
+            // a rudraksha seed: deep fissures (mukhi lines) running from pole to pole, and a rough pitted skin
+            for (deg in intArrayOf(-62, -31, 0, 31, 62)) {
+                val aW = r * sin(abs(deg) * (PI / 180.0)).toFloat()
+                val lw = max(1.2f, r * 0.11f)
+                if (deg == 0) {
+                    drawLine(mala.dark.copy(alpha = 0.9f), Offset(c.x, c.y - r * 0.93f), Offset(c.x, c.y + r * 0.93f), strokeWidth = lw)
+                } else {
+                    val start = if (deg > 0) -90f else 90f
+                    drawArc(mala.dark.copy(alpha = 0.9f), start, 180f, false, Offset(c.x - aW, c.y - r * 0.93f), Size(aW * 2f, r * 1.86f), style = Stroke(width = lw))
+                    drawArc(mala.light.copy(alpha = 0.35f), start, 180f, false, Offset(c.x - aW + lw, c.y - r * 0.93f), Size(aW * 2f, r * 1.86f), style = Stroke(width = max(1f, lw * 0.4f)))
+                }
             }
+            for (k in 0 until 9) {
+                val ang = b.i * 2.1f + k * 1.9f
+                val rad = r * 0.7f * (((k * 53) % 10) / 10f)
+                drawCircle(mala.dark.copy(alpha = 0.55f), radius = r * 0.045f, center = c + Offset(rad * cos(ang), rad * sin(ang)))
+            }
+            drawCircle(mala.dark, radius = r * 0.09f, center = Offset(c.x, c.y - r * 0.9f))
+            drawCircle(mala.dark, radius = r * 0.09f, center = Offset(c.x, c.y + r * 0.9f))
         }
         // each kind of bead has its own surface, so the chosen mala really looks different
         when (mala.id) {
