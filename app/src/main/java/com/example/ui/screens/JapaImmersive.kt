@@ -18,8 +18,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +62,7 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Saffron = Color(0xFFF2A33A)
 private val GoldLight = Color(0xFFFFE08A)
@@ -177,8 +180,10 @@ fun JapaImmersive(
     )
     val embers = remember { List(30) { i -> floatArrayOf(((i * 37) % 100) / 100f, ((i * 53) % 100) / 100f, 0.4f + ((i * 17) % 60) / 100f, 2f + (i % 5)) } }
 
-    var dragAcc by remember { mutableFloatStateOf(0f) }
     var targetPos by remember { mutableStateOf(Offset.Unspecified) }
+    val arrive = remember { Animatable(0f) }
+    val arriveScope = rememberCoroutineScope()
+    val verseColor = androidx.compose.ui.graphics.lerp(Color.White, accent, 0.22f)
 
     Dialog(
         onDismissRequest = onClose,
@@ -188,17 +193,25 @@ fun JapaImmersive(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(bgTop.dim(0.7f), bgTop, bgBottom, bgTop.dim(0.5f))))
-                .pointerInput(Unit) { detectTapGestures(onTap = { draw() }) }
                 .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { dragAcc = 0f },
-                        onDrag = { change, delta ->
-                            change.consume()
-                            dragAcc += abs(delta.x) + abs(delta.y)
-                            val step = 70f
-                            while (dragAcc >= step) { dragAcc -= step; draw() }
+                    // One touch is one count, however long it is held. A long swipe across the screen
+                    // draws one extra bead for each stretch of finger travel.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var total = 0f
+                        var last = down.position
+                        var counted = 0
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (ch.changedToUpIgnoreConsumed()) { if (counted == 0) draw(); break }
+                            val d = ch.position - last
+                            total += abs(d.x) + abs(d.y)
+                            last = ch.position
+                            while (total >= 160f * (counted + 1)) { counted++; draw() }
+                            if (total > viewConfiguration.touchSlop) ch.consume()
                         }
-                    )
+                    }
                 }
         ) {
             // Background: a slowly turning lotus mandala and rising embers, both quietly alive
@@ -280,6 +293,13 @@ fun JapaImmersive(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .drawBehind {
+                            if (arrive.value > 0f) drawRoundRect(
+                                Brush.radialGradient(listOf(flow.copy(alpha = 0.55f * arrive.value), Color.Transparent), center = center, radius = size.width * 0.6f),
+                                cornerRadius = CornerRadius(40f, 40f)
+                            )
+                        }
+                        .graphicsLayer { val sc = 1f + 0.06f * arrive.value; scaleX = sc; scaleY = sc }
                         .onGloballyPositioned { c ->
                             val o = c.positionInWindow()
                             targetPos = Offset(o.x + c.size.width / 2f, o.y + c.size.height / 2f)
@@ -290,13 +310,13 @@ fun JapaImmersive(
                         androidx.compose.foundation.text.BasicTextField(
                             value = customMantraText,
                             onValueChange = onCustomText,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = flow, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(flow),
+                            textStyle = androidx.compose.ui.text.TextStyle(color = verseColor, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 22.sp, shadow = androidx.compose.ui.graphics.Shadow(flow, blurRadius = 6f + 40f * arrive.value)),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
                             maxLines = 3,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, flow.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .border(1.dp, accent.copy(alpha = 0.4f + 0.5f * arrive.value), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.Center) {
@@ -311,7 +331,8 @@ fun JapaImmersive(
                     } else if (mantraVerse.isNotBlank()) {
                         Text(
                             mantraVerse,
-                            color = flow.copy(alpha = 0.95f),
+                            color = verseColor,
+                            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(flow, blurRadius = 6f + 40f * arrive.value)),
                             fontSize = 15.sp,
                             textAlign = TextAlign.Center,
                             lineHeight = 21.sp,
@@ -355,7 +376,7 @@ fun JapaImmersive(
                 }
             }
 
-            FloatingNames(flow = flow, count = count, text = if (selectedMantraId == "custom") customMantraText.ifBlank { mantraTitle } else mantraTitle, target = targetPos)
+            FloatingNames(flow = flow, count = count, text = if (selectedMantraId == "custom") customMantraText.ifBlank { mantraTitle } else mantraTitle, target = targetPos, onArrive = { arriveScope.launch { arrive.snapTo(1f); arrive.animateTo(0f, tween(900)) } })
 
             if (showGreeting) {
                 val (title, subtitle) = greetingFor(selectedMantraId, customMantraText, isEng)
@@ -403,7 +424,7 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
 
     // thread
     drawOval(
-        color = Color(0xFF2A1608),
+        color = accent.dim(0.45f),
         topLeft = Offset(cx - rx, cy - ry),
         size = Size(rx * 2f, ry * 2f),
         style = Stroke(width = 3f)
@@ -447,6 +468,32 @@ private fun DrawScope.drawMala(mala: MalaType, beads: Int, pos: Float, press: Fl
                     size = Size(r * 0.68f, r * 1.84f),
                     style = Stroke(width = max(1f, r * 0.07f))
                 )
+            }
+        }
+        // each kind of bead has its own surface, so the chosen mala really looks different
+        when (mala.id) {
+            "tulsi" -> {
+                for (k in -1..1) drawArc(mala.dark.copy(alpha = 0.35f), -170f, 160f, false, Offset(c.x - r * 0.8f, c.y + k * r * 0.34f - r * 0.2f), Size(r * 1.6f, r * 0.4f), style = Stroke(width = max(1f, r * 0.05f)))
+            }
+            "chandan" -> {
+                for (k in -2..2) drawArc(mala.dark.copy(alpha = 0.3f), 200f, 140f, false, Offset(c.x - r * 0.85f, c.y + k * r * 0.3f - r * 0.5f), Size(r * 1.7f, r * 1.0f), style = Stroke(width = max(1f, r * 0.04f)))
+            }
+            "sphatik" -> {
+                for (k in 0 until 6) {
+                    val ang = (k * 60f + b.i * 7f) * (PI / 180f).toFloat()
+                    drawLine(Color.White.copy(alpha = 0.3f * shade), c, Offset(c.x + r * 0.92f * cos(ang), c.y + r * 0.92f * sin(ang)), strokeWidth = max(1f, r * 0.04f))
+                }
+                drawCircle(Color.White.copy(alpha = 0.35f * shade), radius = r * 0.5f, center = c + Offset(r * 0.18f, r * 0.2f), style = Stroke(width = max(1f, r * 0.06f)))
+            }
+            "kamalgatta" -> {
+                for (k in 0 until 7) {
+                    val ang = b.i * 1.7f + k * 2.3f
+                    val rad = r * 0.62f * (((k * 37) % 10) / 10f)
+                    drawCircle(mala.dark.copy(alpha = 0.7f), radius = r * (0.07f + 0.02f * (k % 3)), center = c + Offset(rad * cos(ang), rad * sin(ang)))
+                }
+            }
+            "moonga" -> {
+                drawCircle(Color.White.copy(alpha = 0.25f * shade), radius = r * 0.42f, center = c + Offset(r * 0.3f, r * 0.34f), style = Stroke(width = max(1f, r * 0.08f)))
             }
         }
         // beads already drawn in this round glow softly; the rest stay plain, so the position is always visible
@@ -604,7 +651,7 @@ private class FloatingName(val id: Int, val startX: Float, val sway: Float)
  * flows into the mantra text at the top, as if the name were being offered into the mantra.
  */
 @Composable
-private fun FloatingNames(count: Int, text: String, target: Offset, flow: Color) {
+private fun FloatingNames(count: Int, text: String, target: Offset, flow: Color, onArrive: () -> Unit) {
     val items = remember { mutableStateListOf<FloatingName>() }
     var seq by remember { mutableIntStateOf(0) }
     var prev by remember { mutableIntStateOf(count) }
@@ -627,7 +674,8 @@ private fun FloatingNames(count: Int, text: String, target: Offset, flow: Color)
             key(item.id) {
                 val p = remember { Animatable(0f) }
                 LaunchedEffect(Unit) {
-                    p.animateTo(1f, tween(1700, easing = FastOutSlowInEasing))
+                    p.animateTo(1f, tween(1500, easing = FastOutSlowInEasing))
+                    onArrive()
                     items.remove(item)
                 }
                 val t = p.value
